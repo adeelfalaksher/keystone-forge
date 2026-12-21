@@ -228,6 +228,15 @@ permissions:
     styles:
       - unsafe-inline
 app:
+  rovo:
+    tag: keystone
+    description: Identify Jira knowledge risk, simulate absences and prepare evidence-backed handovers for approval.
+    keywords:
+      - knowledge risk
+      - handover
+      - bus factor
+      - jira
+      - confluence
   compatibility:
     jira:
       required: true
