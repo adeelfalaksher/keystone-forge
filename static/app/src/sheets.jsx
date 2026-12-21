@@ -29,7 +29,16 @@ export function Holders({ holders, limit = 6 }) {
   ));
 }
 
-export function AreaSheet({ area, sample, onClose }) {
+export function AreaSheet({ area, projectKey, sample, onClose }) {
+  const [evidence, setEvidence] = useState(null);
+  const [evidenceError, setEvidenceError] = useState('');
+  const [checking, setChecking] = useState(false);
+  async function verify() {
+    setChecking(true); setEvidenceError('');
+    try { setEvidence(await call('areaEvidence', { projectKey, areaId: area.id })); }
+    catch(e) { setEvidenceError(e.message); }
+    finally { setChecking(false); }
+  }
   return (
     <Sheet title={area.name} subtitle={`${area.kind === 'component' ? 'Component' : area.kind === 'epic' ? 'Epic' : 'Label'} · ${area.issueCount} work items · ${area.openCount} open`} onClose={onClose}
       leading={<Ring value={area.risk.score} size={52} color={levelColor(area.risk.score)} label={`Risk ${area.risk.score} of 100`} />}>
@@ -44,6 +53,13 @@ export function AreaSheet({ area, sample, onClose }) {
       </div>
       <div className="section"><h3>Open work</h3><IssueRows issues={area.openIssues} sample={sample} empty="Nothing open in this area." /></div>
       <div className="section"><h3>Read first</h3><IssueRows issues={area.recentIssues} sample={sample} empty="No resolved work yet." /></div>
+      <div className="section"><h3>Connected evidence</h3><p className="faint">Verify the Jira sources and linked Confluence pages for this area.</p>
+        <button className="btn" disabled={checking} onClick={verify}>{checking ? 'Checking sources…' : 'Verify source links'}</button>
+        {evidenceError && <p role="alert" className="lvl lvl-critical">{evidenceError}</p>}
+        {evidence && <><p className="faint">{({connected:'Verified linked Confluence content', sample:'Fictional evidence only', 'no-linked-pages':'No same-site linked Confluence pages found', 'links-unavailable':'Linked evidence unavailable. Jira sources remain available.', 'confluence-not-connected-or-not-permitted':'Links found; connect Confluence or check permissions. Page content was not read.'})[evidence.status] || 'No additional evidence found'}</p>
+          <IssueRows issues={evidence.issues} sample={sample} empty="No source items" />
+          {evidence.pages.map((page) => <div key={page.id} className="review-item"><button className="issue-link" onClick={() => router.open(page.url)}><code>Confluence {page.id}</code><span>{page.title || 'Linked page (not read)'}</span></button><p className="faint">Source {page.sourceIssue} · {page.status === 'verified' ? 'Verified page content' : 'Link only, content not accessed'}</p>{page.excerpt && <p className="muted">{page.excerpt}</p>}</div>)}</>}
+      </div>
     </Sheet>
   );
 }
@@ -60,32 +76,25 @@ function toMarkdown(plan) {
   return lines.join('\n');
 }
 
-export function PersonSheet({ person, projectKey, sample, me, onClose, onAvailability, toast }) {
+export function PersonSheet({ person, projectKey, sample, me, onClose, onAvailability, onReview, toast }) {
   const [plan, setPlan] = useState(null);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState(null);
+  const [selectedAreas, setSelectedAreas] = useState([]);
   const [status, setStatus] = useState(person.availability?.status || 'available');
   const [date, setDate] = useState(person.availability?.until || person.availability?.from || '');
 
-  useEffect(() => { call('handover', { projectKey, accountId: person.accountId }).then(setPlan, (e) => setErr(e.message)); }, [projectKey, person.accountId]);
+  useEffect(() => { let active = true; call('handover', { projectKey, accountId: person.accountId }).then((p) => { if(active) { setPlan(p); setSelectedAreas(p?.items.slice(0,10).map(i => i.areaId) || []); } }, (e) => active && setErr(e.message)); return () => { active = false; }; }, [projectKey, person.accountId]);
 
   const saveAvailability = async () => {
     setBusy(true);
-    try {
-      await call('setAvailability', { accountId: person.accountId, status, ...(status === 'leave' ? { until: date } : status === 'leaving' ? { from: date } : {}) });
-      toast(status === 'available' ? `${person.displayName} marked available` : `Availability saved for ${person.displayName}`);
-      onAvailability();
-      call('handover', { projectKey, accountId: person.accountId }).then(setPlan, () => {});
-    } catch (e) { toast(e.message); } finally { setBusy(false); }
+    try { onReview(await call('proposeAvailability', { projectKey, accountId: person.accountId, status, date })); }
+    catch(e) { toast(e.message); } finally { setBusy(false); }
   };
   const createTasks = async () => {
     setBusy(true);
-    try {
-      const keys = await call('createHandoverTasks', { projectKey, accountId: person.accountId });
-      setCreated(keys);
-      toast(keys.length ? `Created ${keys.length} handover task${keys.length > 1 ? 's' : ''}: ${keys.join(', ')}` : 'Nothing to hand over');
-    } catch (e) { toast(e.message); } finally { setBusy(false); }
+    try { onReview(await call('proposeHandover', { projectKey, accountId: person.accountId, areaIds: selectedAreas })); }
+    catch(e) { toast(e.message); } finally { setBusy(false); }
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(toMarkdown(plan)); toast('Handover plan copied as Markdown'); } catch { toast('Copy is blocked here — select the text instead'); }
@@ -101,9 +110,9 @@ export function PersonSheet({ person, projectKey, sample, me, onClose, onAvailab
             <option value="available">Available</option><option value="leave">On leave</option><option value="leaving">Leaving the team</option>
           </select>
           {status !== 'available' && <><label className="faint" htmlFor="dt">{status === 'leave' ? 'Back on' : 'Last day'}</label><input id="dt" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></>}
-          <button className="btn" onClick={saveAvailability} disabled={busy}>Save</button>
+          <button className="btn" onClick={saveAvailability} disabled={busy}>Review change</button>
         </div>
-        <p className="faint">{person.accountId === me ? 'You can set your own availability.' : sample ? 'Sample people can be edited by anyone.' : 'Changing someone else’s availability needs Jira admin permission.'} Away holders raise an area’s risk.</p>
+        <p className="faint">{person.accountId === me ? 'You can set your own availability.' : sample ? 'Sample changes affect only your practice workspace.' : 'Changing someone else’s availability needs Jira admin permission.'} Away holders raise an area’s risk.</p>
       </div>
 
       <div className="section"><h3>Handover plan</h3>
@@ -112,7 +121,7 @@ export function PersonSheet({ person, projectKey, sample, me, onClose, onAvailab
         {plan && !plan.items.length && <p className="muted">{person.displayName} isn’t a major context holder anywhere — no handover needed.</p>}
         {plan?.items.map((i) => (
           <div className="card" key={i.areaId} style={{ boxShadow: 'none', background: 'var(--card-2)', border: '1px solid var(--line)', padding: 14 }}>
-            <div className="card-head" style={{ marginBottom: 8 }}><h3>{i.area}</h3><span className="controls"><span className="badge">{pct(i.share)} of context</span><Level level={i.riskLevel} /></span></div>
+            <div className="card-head" style={{ marginBottom: 8 }}><label className="handover-choice"><input type="checkbox" checked={selectedAreas.includes(i.areaId)} onChange={(e) => setSelectedAreas((a) => e.target.checked ? [...a,i.areaId].slice(0,10) : a.filter(x => x !== i.areaId))} /><h3>{i.area}</h3></label><span className="controls"><span className="badge">{pct(i.share)} of context</span><Level level={i.riskLevel} /></span></div>
             <div className="reason"><Icon.users /><span>{i.needsNewOwner ? <b className="lvl lvl-high">No one else has meaningful context — pick a new owner.</b> : <>Hand over to <b>{i.successors.map((s) => `${s.displayName} (${pct(s.share)})`).join(' or ')}</b>{i.lowContext && <span className="muted"> · little context yet, plan a full walkthrough</span>}</>}</span></div>
             {i.transferIssues.length > 0 && <div className="reason"><Icon.chev /><span>Transfer {i.transferIssues.slice(0, 6).map((t) => t.key).join(', ')}{i.transferIssues.length > 6 ? ` and ${i.transferIssues.length - 6} more` : ''}</span></div>}
             {i.readingList.length > 0 && <div className="reason"><Icon.info /><span className="muted">Read first: {i.readingList.slice(0, 3).map((t) => t.key).join(', ')}</span></div>}
@@ -120,12 +129,11 @@ export function PersonSheet({ person, projectKey, sample, me, onClose, onAvailab
         ))}
         {plan?.items.length > 0 && (
           <div className="controls" style={{ marginTop: 14 }}>
-            <button className="btn primary" onClick={createTasks} disabled={busy || sample || Boolean(created)} title={sample ? 'Switch to a real project to create Jira tasks' : undefined}><Icon.check /> Create handover tasks in Jira</button>
+            <button className="btn primary" onClick={createTasks} disabled={busy || !selectedAreas.length}><Icon.check /> Review {selectedAreas.length} {sample ? 'practice' : 'handover'} tasks</button>
             <button className="btn" onClick={copy}><Icon.copy /> Copy as Markdown</button>
           </div>
         )}
-        {created?.length > 0 && <p className="lvl lvl-low" role="status" style={{ marginTop: 10 }}>Created {created.join(', ')} in Jira, labelled keystone-handover.</p>}
-        {sample && plan?.items.length > 0 && <p className="faint">Task creation is disabled for the sample workspace.</p>}
+        {sample && plan?.items.length > 0 && <p className="faint">Practice review exercises the full approval path without creating real Jira issues.</p>}
       </div>
     </Sheet>
   );

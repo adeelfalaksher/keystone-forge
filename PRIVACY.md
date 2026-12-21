@@ -1,22 +1,15 @@
-# Keystone privacy policy
+# Keystone privacy policy (upgraded branch)
 
-_Last updated: October 29, 2026_
+Keystone is a Forge app. It uses Atlassian APIs and Forge KVS; it does not send Jira/Confluence source content to external services.
 
-Keystone is an Atlassian Forge app. It runs entirely on Atlassian's infrastructure and sends no data to any external service.
+**Read:** visible Jira work-item metadata, comment authors, and status transitions under the user's own permissions. Restricted comments and security-level issues are omitted from project analytics. Optional connected Confluence pages are read as the caller, with bounded excerpts shown only in the evidence result. Source text is not stored by the upgraded source scanner; existing earlier-version caches are no longer served.
 
-**What it reads.** Jira work items (summary, status, components, labels, parent, assignee, reporter, dates, comment authors and status-change history) in projects you choose, read with your own Jira permissions.
+**Store:** default project settings; minimal recorded availability (account ID, status, dates); separate per-user sample availability; proposal intent, fingerprint and timestamps; one-time claim; outcome metadata including approved task titles, resulting keys and evidence keys. Proposals expire for approval after 15 minutes; proposal/decision storage has a 30-day TTL, claim storage 31 days, task write leases ten minutes. Availability settings persist until changed. Old availability entries from the prior version are read during migration without exposing private notes.
 
-**What it stores** (in Forge storage, inside your Atlassian site's app data):
-- a cache of the work-item fields above for up to 6 hours, to keep the app fast;
-- availability entries that users set (account ID, status, dates, an optional 140-character note, who set it and when);
-- the default project for the Rovo agent.
+**Access:** proposals and decision history are actor-bound. A current project access check gates live project history. Jira/Confluence enforce permissions on content retrieval. No approval tool is exposed to Rovo or MCP. Availability for another real user requires Jira admin permission. Practice data is fictional and isolated.
 
-Comment text and descriptions are not stored.
+**Writes:** Jira practice tasks or handover tasks are created only after the initiating user approves in the Jira UI. An uncertain outcome is recorded rather than automatically retried. The app provides no destructive Jira action.
 
-**Who can see it.** Only users of your site who can already browse the project. Cached data is served only after a live permission check.
+**Intent:** estimate risk to teams, not assess employee performance. Do not use these signals for hiring, discipline or performance decisions.
 
-**What it writes.** Jira tasks, only when a user clicks "Create handover tasks".
-
-**Deletion.** Uninstalling Keystone removes its stored data under Atlassian's Forge data retention rules. A user can clear their availability at any time by setting it back to "Available".
-
-**Contact.** Open an issue at https://github.com/adeelfalaksher900-creator/keystone-forge/issues
+**Removal:** previous-version data remains subject to Forge retention until removed; no new issue snapshots are written. Users can set availability back to Available. Uninstallation follows Atlassian's storage retention rules.

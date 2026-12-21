@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { simulateAbsence } from '../../../src/engine/analyze.js';
 import { Avatar, Icon, Level, Ring, Skeleton, call, levelColor, pct } from './ui.jsx';
 
 export function Overview({ data, openArea, openPerson }) {
@@ -8,8 +9,8 @@ export function Overview({ data, openArea, openPerson }) {
       <div className="card stats" role="group" aria-label="Summary">
         <div className="stat"><div className="l">Team bus factor</div><div className="v">{s.teamBusFactor}<small>people</small></div><div className="h">Lose them and over half your areas lose every key holder</div></div>
         <div className="stat"><div className="l">Areas at risk</div><div className="v" style={{ color: s.areasAtRisk ? 'var(--high)' : undefined }}>{s.areasAtRisk}<small>/ {s.areas}</small></div><div className="h">High or critical knowledge risk</div></div>
-        <div className="stat"><div className="l">Single-holder areas</div><div className="v">{s.soloAreas}</div><div className="h">Bus factor of 1</div></div>
-        <div className="stat"><div className="l">Open work on one person</div><div className="v">{s.openWorkSingleHolderPct}<small>%</small></div><div className="h">Open items in single-holder areas</div></div>
+        <div className="stat"><div className="l">50%+ holder areas</div><div className="v">{s.soloAreas}</div><div className="h">Bus factor of 1</div></div>
+        <div className="stat"><div className="l">Open work in concentrated areas</div><div className="v">{s.openWorkSingleHolderPct}<small>%</small></div><div className="h">Unique open items in concentrated areas</div></div>
       </div>
       <div className="grid two">
         <section className="card" aria-labelledby="map-h">
@@ -123,14 +124,7 @@ export function People({ data, openPerson }) {
 
 export function WhatIf({ data, projectKey, openArea }) {
   const [sel, setSel] = useState([]);
-  const [res, setRes] = useState(null);
-  const [err, setErr] = useState(null);
-  useEffect(() => {
-    if (!sel.length) { setRes(null); return; }
-    let live = true;
-    call('simulate', { projectKey, accountIds: sel }).then((r) => live && setRes(r), (e) => live && setErr(e.message));
-    return () => { live = false; };
-  }, [sel, projectKey]);
+  const res = useMemo(() => sel.length ? simulateAbsence(data, sel) : null, [data, sel]);
   const toggle = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const orphaned = res?.filter((r) => r.orphaned) || [];
   const weakened = res?.filter((r) => !r.orphaned) || [];
@@ -146,7 +140,6 @@ export function WhatIf({ data, projectKey, openArea }) {
           ))}
         </div>
       </section>
-      {err && <p className="lvl lvl-critical">{err}</p>}
       {!sel.length && <section className="card"><Empty title="Select someone to see the blast radius" text="Keystone recalculates which areas lose all their context holders and how much open work is exposed." /></section>}
       {sel.length > 0 && !res && <Skeleton h={160} style={{ marginTop: 16 }} />}
       {res && (
@@ -154,7 +147,7 @@ export function WhatIf({ data, projectKey, openArea }) {
           <div className="impact">
             <div className="card"><div className="faint">Areas left with no one</div><div className="stat" style={{ padding: 0, border: 0 }}><div className="v" style={{ color: orphaned.length ? 'var(--critical)' : undefined }}>{orphaned.length}</div></div></div>
             <div className="card"><div className="faint">Areas seriously weakened</div><div className="stat" style={{ padding: 0, border: 0 }}><div className="v" style={{ color: weakened.length ? 'var(--high)' : undefined }}>{weakened.length}</div></div></div>
-            <div className="card"><div className="faint">Open work items exposed</div><div className="stat" style={{ padding: 0, border: 0 }}><div className="v">{res.reduce((s, r) => s + r.openCount, 0)}</div></div></div>
+            <div className="card"><div className="faint">Open work items exposed</div><div className="stat" style={{ padding: 0, border: 0 }}><div className="v">{new Set(res.flatMap((r) => r.openIssueKeys)).size}</div></div></div>
           </div>
           <section className="card">
             {res.length ? (
