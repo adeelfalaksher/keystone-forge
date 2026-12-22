@@ -53,7 +53,7 @@ export function ReviewQueue({ initialId, onChange }) {
       {rows.map((r) => <article key={r.id} className="audit-row">
         <div className="row"><div className="grow"><h3>{names[r.kind] || r.kind}</h3><p className="faint">{r.sample ? 'Practice workspace' : r.projectKey} · {r.source} · {time(r.createdAt)}</p></div><span className={'badge ' + (r.status === 'pending' ? 'sample' : '')}>{labels[r.status] || r.status}</span></div>
         {r.status === 'pending' && <button className="btn" disabled={busy} onClick={() => open(r.id)}>Review proposal</button>}
-        {r.outcome && <><p>{r.outcome.message}</p><SourceKeys keys={r.outcome.citations} sample={r.sample} />{r.outcome.outcomes?.map((o, i) => <div className="review-item" key={i}><div className="row muted"><span className="grow">{o.title} · {o.state.replaceAll('_', ' ')}{o.reason ? ': ' + o.reason : ''}</span>{o.key && <SourceKeys keys={[o.key]} sample={r.sample} />}</div>{o.rationale && <p className="faint">{o.rationale}</p>}<SourceKeys keys={o.evidence} sample={r.sample} /></div>)}</>}
+        {r.outcome && <><p>{r.outcome.message}</p><SourceKeys keys={r.outcome.citations} sample={r.sample} />{r.outcome.outcomes?.map((o, i) => <div className="review-item" key={i}><div className="row muted"><span className="grow">{o.title} · {o.state.replaceAll('_', ' ')}{o.reason ? ': ' + o.reason : ''}</span>{o.key && <SourceKeys keys={[o.key]} sample={r.sample} />}</div>{o.actualAssignee && <p className="faint">Jira assignee at creation: {o.actualAssignee}</p>}{o.rationale && <p className="faint">{o.rationale}</p>}<SourceKeys keys={o.evidence} sample={r.sample} /></div>)}</>}
       </article>)}
     </section>
   </div>;

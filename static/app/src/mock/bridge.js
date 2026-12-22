@@ -14,7 +14,7 @@ function propose(kind, payload) {
     : {kind,tasks:handoverPlan(r,payload.accountId).items.filter(i=>!payload.areaIds||payload.areaIds.includes(i.areaId)).slice(0,10).map(i=>({
       title:`Knowledge handover: ${i.area} (${person.displayName} → ${i.successors[0]?.displayName||'new owner needed'})`,
       reason:`${person.displayName} holds ${Math.round(i.share*100)}% of recorded context.`,
-      assignee:i.successors[0]?.displayName||'Unassigned', evidence:[...new Set([...i.transferIssues,...i.readingList].map(t=>t.key))],
+      assignee:i.successors[0]?.displayName||'No suggested successor (practice only)', evidence:[...new Set([...i.transferIssues,...i.readingList].map(t=>t.key))],
       fields:{labels:['keystone-handover',i.areaId]}}))};
   const record = {id:crypto.randomUUID(),kind,projectKey:'SAMPLE',sample:true,source:'ui (local mock)',status:'pending',createdAt:Date.now(),expiresAt:Date.now()+900000,preview,payload};
   records.unshift(record); return record;

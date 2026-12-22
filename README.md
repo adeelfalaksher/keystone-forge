@@ -8,7 +8,7 @@ Codegeist 2026 · Apps for Software Teams · Best Agents (Rovo/Assignable Agents
 
 </div>
 
-> Release status: this branch contains the upgraded, locally tested implementation. The submitted production version and previous video/gallery are not evidence of these new changes. Complete [release gates](docs/RELEASE_CHECKLIST.md) before promoting the branch and replacing Devpost material.
+> Release status: production v3.0.0 deployed to Forge on December 21, 2026. The public distribution flow installed Jira and Confluence on an isolated demo site; the production Rovo agent proposed a handover, the human review executed it, and PLAT-33513 was created. A follow-up assignment-disclosure/readback fix passed local tests; its cloud deployment is not yet confirmed. See [verification](docs/VERIFICATION.md).
 
 ## Why Keystone
 
@@ -29,7 +29,7 @@ A service can depend on a single person long before a team notices. Git history 
 
 <img src="docs/images/03-overview.png" alt="Original Keystone overview" width="740" />
 
-_Original submitted version screenshot; new approval and evidence screens must be captured after live testing._
+_Original submitted version screenshot. Live evidence is summarized in the verification report._
 
 ## Architecture
 
@@ -61,7 +61,7 @@ Analysis groups work by component, otherwise parent, otherwise first label. Assi
 2. Backend builds a bounded draft from real sources and saves its fingerprint, initiator, action type, and a 15-minute expiration.
 3. The signed-in initiator opens **Apps → Keystone → Review queue**. They can inspect the exact plan or reject it. In People, select the areas to include before requesting a review.
 4. Approval rebuilds the draft with current permissions. Changed evidence expires the proposal. A conditional Forge KVS claim prevents concurrent or duplicate execution of the same review.
-5. Real writes use Jira REST under the approving user. Each task reports created/skipped/uncertain; ambiguous POST failures are never blindly retried. The sample workspace simulates approval and never creates live Jira records.
+5. Real writes use Jira REST under the approving user. Each task reports created/skipped/uncertain; the follow-up patch accurately discloses Jira project-default assignment when no successor is selected, checks the actual assignee after creation, and flags mismatches for review; ambiguous POST failures are never blindly retried. The sample workspace simulates approval and never creates live Jira records.
 
 ## Security & privacy
 
@@ -105,6 +105,7 @@ src/approval.js           Testable actor-bound review state machine
 src/evidence.js           Same-site citation verification and bounded excerpts
 src/validation.js         Strict boundary validation
 src/service.js            Shared app service, proposal builders, execution
+src/task-draft.js         Assignment-policy preview and outcome verification
 src/index.js              Authenticated UI resolvers and Rovo/MCP tools
 static/app/src/           React UI and isolated local bridge
 test/                     Engine, approval abuse cases, evidence fallback
@@ -114,6 +115,6 @@ docs/                     Judge guide, release checklist, Devpost draft
 
 ## Limitations
 
-Live search is bounded to 300 items/three pages and Jira search may return partial comment/changelog expansions. Area scores reflect only observed activity; a contributor's name or share is not a performance score. Confluence is supplementary evidence, not input to the numeric Jira score. Page access requires a connected Confluence installation and user permission. Teamwork Graph and Bitbucket are not required or claimed. Optional-scope migration, live Rovo/MCP and a fresh judge installation require authenticated Forge testing. A local mock is not a proof of cloud deployment.
+Live search is bounded to 300 items/three pages and Jira search may return partial comment/changelog expansions. Area scores reflect only observed activity; a contributor's name or share is not a performance score. Confluence is supplementary evidence, not input to the numeric Jira score. Page access requires a connected Confluence installation and user permission. Teamwork Graph and Bitbucket are not required or claimed. Live Rovo, Jira, linked Confluence, and owner-admin production distribution installation were verified. Independent non-owner admin installation and external MCP invocation remain unverified. A local mock is not proof of cloud deployment.
 
 MIT · [License](LICENSE)

@@ -87,6 +87,14 @@ export async function createIssue(fields) {
   return asJson(res, 'Creating handover task');
 }
 
+export async function createdIssueAssignee(issueKey) {
+  const key = validateIssue(issueKey);
+  const params = new URLSearchParams({ fields: 'assignee,security' });
+  const issue = await asJson(await asUser().requestJira(route`/rest/api/3/issue/${key}?${params}`), 'Verifying created issue assignment');
+  if (!issue.fields || issue.fields.security || !Object.hasOwn(issue.fields, 'assignee')) throw new Error('Assignment unavailable');
+  return issue.fields.assignee;
+}
+
 export async function issueTypes(projectKey) {
   const res = await asUser().requestJira(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes`);
   const body = await asJson(res, 'Loading issue types');

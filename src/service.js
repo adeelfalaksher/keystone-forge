@@ -6,6 +6,7 @@ import * as jira from './jira/fetch.js';
 import { actorKey, createApprovalService, digest } from './approval.js';
 import { projectKey as validateProject, issueKey as validateIssue, dateOnly, uniquePerson } from './validation.js';
 import { collectEvidence } from './evidence.js';
+import { taskDraft, assignmentObservation } from './task-draft.js';
 
 const SAMPLE = SAMPLE_PROJECT.key;
 const STATUSES = ['available', 'leave', 'leaving'];
@@ -92,7 +93,6 @@ export async function areaEvidence(projectKey, areaId, actor) {
     ...(await collectEvidence(area, jira, { sample: result.sample })) };
 }
 
-const doc = (lines) => ({ type: 'doc', version: 1, content: lines.map((text) => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] })) });
 const requireTaskType = async (key) => {
   await jira.assertCanCreate(key);
   const types = await jira.issueTypes(key);
@@ -100,13 +100,6 @@ const requireTaskType = async (key) => {
   if (!task) throw new Error('No standard Jira issue type available.');
   return String(task.id);
 };
-function taskDraft(key, typeId, { title, reason, evidence, assigneeId, assignee, tag, label }) {
-  return { title: title.slice(0, 250), reason, evidence, assignee: assignee || 'Unassigned', fields: {
-    project: { key }, issuetype: { id: typeId }, summary: title.slice(0, 250),
-    labels: [label, tag], ...(assigneeId ? { assignee: { accountId: assigneeId } } : {}),
-    description: doc([reason, evidence.length ? `Source work: ${evidence.join(', ')}.` : '', 'Created through Keystone’s approved handover workflow.']),
-  } };
-}
 
 async function availabilityPreview(actor, intent) {
   const projectKey = intent.projectKey;
@@ -205,7 +198,14 @@ async function execute(actor, intent, preview) {
     }
     try {
       const created = await jira.createIssue(task.fields);
-      outcomes.push({ ...auditDetails(task), state: 'created', key: created.key });
+      // Jira may apply a project default when no named successor was selected.
+      // Read back the actual assignment instead of presenting an assumption as a fact.
+      try {
+        const actual = await jira.createdIssueAssignee(created.key);
+        outcomes.push({ ...auditDetails(task), key: created.key, ...assignmentObservation(task, actual) });
+      } catch {
+        outcomes.push({ ...auditDetails(task), state: 'needs_attention', key: created.key, reason: 'Jira confirmed creation, but assignment could not be verified. Open the issue; do not retry.' });
+      }
     } catch {
       // Never blindly retry a POST: a timeout can hide a successfully created issue.
       outcomes.push({ ...auditDetails(task), state: 'needs_attention', reason: 'Jira did not confirm creation. Verify the project before retrying.' });

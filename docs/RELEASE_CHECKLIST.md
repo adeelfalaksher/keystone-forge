@@ -1,6 +1,6 @@
 # Release checklist
 
-The currently submitted installation link points to the existing production app. These changes are a release candidate, not a verified Forge cloud release.
+Production v3.0.0 deployed on December 21, 2026 with authenticated Forge lint clean. Live Jira review/write and linked Confluence read were verified on staging. Production Rovo source report and proposal-to-approval execution were verified, plus the owner-admin distribution flow. External MCP and independent non-owner-admin installation remain outstanding. The assignment-disclosure follow-up patch passed local tests but its cloud deployment is unconfirmed.
 
 ## Owner steps, authenticated
 1. Use the existing Atlassian app owner account; do not register a different app ID. In a terminal, sign into Forge yourself using the official login flow. Do not share API tokens in chat or commit them.
@@ -12,4 +12,4 @@ The currently submitted installation link points to the existing production app.
 7. Replace old screenshots/demo only using actual deployed workflow. Record the first 5 minutes with risk → evidence → Rovo proposal → Review queue → real approved Jira records → audit. Keep the sample route clearly fictional. Update Devpost story and judge instructions from the draft AFTER deployment, retain Best Agents as the selected bonus prize.
 
 ## Verification boundary
-Local vendor manifest validation is distinct from authenticated `forge lint`; the latter is required before deployment. The app installation URL reaches Atlassian login, but an independent install and newly deployed runtime have not yet been verified. The existing published submission is preserved.
+Local vendor manifest validation is distinct from authenticated `forge lint`; the latter is required before deployment. The production distribution URL reaches the consent page with current scopes, and sharing is enabled. Independent external-account installation remains outstanding. See VERIFICATION.md for the exact observed test results.
