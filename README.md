@@ -1,231 +1,120 @@
 <div align="center">
-
-<img src="static/icons/keystone.svg" width="96" alt="Keystone logo" />
+<img src="static/icons/keystone.svg" width="80" alt="Keystone logo" />
 
 # Keystone
+**Knowledge-risk radar for Jira.** Identify concentration of working knowledge before an absence, prepare a handover, and review the exact changes before anything is written.
 
-**The knowledge-risk radar for Jira.**
-Find your team's single points of knowledge failure before a vacation, resignation or re-org does.
-
-![Atlassian Forge](https://img.shields.io/badge/Atlassian-Forge-0052CC?logo=atlassian&logoColor=white)
-![Jira](https://img.shields.io/badge/Jira-Cloud-0052CC?logo=jira&logoColor=white)
-![Rovo agent](https://img.shields.io/badge/Rovo-agent-6554C0)
-![MCP](https://img.shields.io/badge/rovo%3Amcp-7%20tools-111111)
-![Runs on Atlassian](https://img.shields.io/badge/Runs%20on%20Atlassian-no%20egress-36B37E)
-![License: MIT](https://img.shields.io/badge/License-MIT-lightgrey)
-
-Built for **Codegeist 2026: Build with context. Ship with confidence.** · Category: *Apps for Software Teams*
-
-<img src="docs/images/03-overview.png" width="860" alt="Keystone overview: summary numbers, risk map and keystone people" />
+Codegeist 2026 · Apps for Software Teams · Best Agents (Rovo/Assignable Agents)
 
 </div>
 
----
-
-## Contents
-
-- [Why Keystone](#why-keystone)
-- [What it does](#what-it-does)
-- [How it works](#how-it-works)
-- [Architecture](#architecture)
-- [Security and privacy](#security-and-privacy)
-- [Install and try it](#install-and-try-it)
-- [Develop locally](#develop-locally)
-- [Project structure](#project-structure)
-- [Testing](#testing)
-- [Limitations and roadmap](#limitations-and-roadmap)
+> Release status: production v3.0.0 deployed to Forge on December 21, 2026. The public distribution flow installed Jira and Confluence on an isolated demo site; the production Rovo agent proposed a handover, the human review executed it, and PLAT-33513 was created. A follow-up assignment-disclosure/readback fix passed local tests; its cloud deployment is not yet confirmed. See [verification](docs/VERIFICATION.md).
 
 ## Why Keystone
 
-Every team has a service, a rules engine or a release script that only one person really understands. That risk stays invisible until the person is on leave during an incident or hands in their notice, and a "two-day fix" turns into two weeks of archaeology.
+A service can depend on a single person long before a team notices. Git history alone misses Jira triage, decisions, support and incident work. Keystone estimates knowledge concentration from recorded work, makes the evidence inspectable, and turns it into an accountable handover. It measures team fragility, not individual performance or ability.
 
-Existing bus-factor tools read git history only. They miss the triage, decisions, reviews and support work that live in Jira. And AI coding agents now change code with no idea who holds the context to review it.
+## How to use it
 
-Keystone measures where context actually lives in Jira, explains why it is fragile, and helps the team spread it.
-
-## What it does
-
-| Surface | What you get |
+| Surface | Outcome |
 |---|---|
-| **Jira global page** (Apps → Keystone) | Team bus factor, areas at risk, single-holder areas and the share of open work resting on one person; a colour-coded **risk map**; **Keystone people**; **next best actions** |
-| **Areas** | Every component, epic and label ranked by risk, with plain-language reasons, context holders, open work and a "read first" list |
-| **People** | Availability (on leave / leaving), Keystone index, and a generated **handover plan**: successors, work to transfer, reading list, created as **Jira tasks** in one click or copied as Markdown |
-| **What-if** | Select any people and see which areas lose every key holder and how much open work is exposed |
-| **Issue panel** | On every work item: who holds the context for its area, its bus factor, and a warning if they are away |
-| **Rovo agent** | Asks: "Where is our knowledge risk?", "Who knows the most about tax?", "What breaks if Maya goes on leave?", "Draft a handover plan for Omar". Acts: "I'm on leave until 15 December" updates availability; "create the handover tasks" creates them in Jira after confirmation |
-| **MCP server** (`rovo:mcp`) | The same seven tools for Claude Code, Cursor and other MCP clients, so coding agents can check who holds context before changing an area |
+| Overview and Areas | Ranked risk, concentration, reason codes, source work items |
+| People | Recorded context, availability, editable selection of handover areas |
+| What-if | Local recalculation from the visible scan; unique exposed issues, no duplicate counts |
+| Jira issue panel | Relevant context holders and availability warning |
+| Connected evidence | Live Jira remote links; read up to three same-site Confluence pages when connected and permitted. Clearly flags link-only/absent evidence |
+| Review queue | Exact proposal, assigned successor, source keys, approve/reject, 30-day personal decision history |
+| Rovo & MCP | Six read tools and two proposal tools; both reuse the same live services. Neither exposes approval/execution |
+| Empty sites | A fictional workspace with a safe practice approval. Empty real projects can request three explicitly labelled, approved practice Jira tasks |
 
-A built-in **sample workspace** (a fictional payments team, always labelled *Sample data*) lets anyone explore every feature on an empty site.
+<img src="docs/images/03-overview.png" alt="Original Keystone overview" width="740" />
 
-<table>
-<tr>
-<td><img src="docs/images/05-area-detail.png" alt="Area detail with risk reasons and context holders" /></td>
-<td><img src="docs/images/10-what-if.png" alt="What-if simulator" /></td>
-</tr>
-<tr>
-<td align="center"><sub>Area detail: why it is flagged and who holds the context</sub></td>
-<td align="center"><sub>What-if: simulate absences before they happen</sub></td>
-</tr>
-<tr>
-<td><img src="docs/images/09-handover.png" alt="Handover plan" /></td>
-<td><img src="docs/images/13-in-jira.png" alt="Keystone running in Jira" /></td>
-</tr>
-<tr>
-<td align="center"><sub>Handover plan with one-click Jira tasks</sub></td>
-<td align="center"><sub>Running on a live Jira Cloud site</sub></td>
-</tr>
-</table>
-
-## How it works
-
-1. **Collect.** For the selected project, Keystone reads up to 300 work items updated in the last 12 months, with their status changes and comments, using the signed-in user's permissions.
-2. **Group into areas.** Each work item belongs to its components; otherwise its parent epic; otherwise its first label.
-3. **Measure context.** Each person earns weight per work item:
-
-   | Signal | Weight |
-   |---|---|
-   | Assignee of resolved work | 3 |
-   | Assignee of open work | 1.5 |
-   | Status transition | 0.5 |
-   | Comment (max 3 per work item) | 0.5 |
-   | Reporter | 0.5 |
-
-   Every contribution decays with a **180-day half-life**, so recent work counts more.
-4. **Score.**
-   - **Bus factor** of an area = fewest people whose shares add up to at least 50%.
-   - **Risk (0-100)** = concentration of the top holder, a single holder, open work in the area, an idle main holder (over 90 days), and key holders who are away or leaving. Every flag carries a reason.
-   - **Team bus factor** = how many key holders (at least 20% share) can be removed, most-connected first, before more than half the areas have none left.
-   - **Keystone index** = the area risk resting on one person, scaled 0-100. It measures fragility, **not** performance.
-5. **Act.** Next best actions, handover plans and what-if simulations turn the scores into concrete steps.
+_Original submitted version screenshot. Live evidence is summarized in the verification report._
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  subgraph AC["Atlassian Cloud · Runs on Atlassian"]
-    J[("Jira work items<br/>changelog · comments")]
-    subgraph F["Keystone Forge app"]
-      UI["Custom UI<br/>global page + issue panel"]
-      RES["Resolvers"]
-      ACT["7 Rovo actions"]
-      SVC["Service layer<br/>permission check · cache"]
-      ENG["Analysis engine<br/>pure, unit-tested"]
-      KVS[("Forge KVS")]
-    end
-    R["Rovo agent"]
-    M["rovo:mcp server"]
-  end
-  EXT["Claude Code / Cursor"] -->|MCP| M
-  UI --> RES --> SVC
-  R --> ACT --> SVC
-  M --> ACT
-  SVC -->|"requestJira asUser()"| J
-  SVC <--> KVS
-  SVC --> ENG
+  U[Jira Custom UI] --> S[Forge service]
+  R[Rovo agent] --> A[8 actions]
+  M[Rovo MCP] --> A
+  A --> S
+  S --> J[(Jira REST asUser)]
+  S --> C[(Optional Confluence REST asUser)]
+  S --> E[Deterministic risk engine]
+  S --> P[Actor-bound proposal]
+  P --> K[(Forge KVS)]
+  U --> H[Review and approve]
+  H --> V[Rebuild and compare fingerprint]
+  V --> Q[Atomic one-time claim]
+  Q --> J
+  Q --> K
 ```
 
-```mermaid
-sequenceDiagram
-  participant U as User
-  participant UI as Keystone UI
-  participant S as Service
-  participant J as Jira REST (as user)
-  participant K as Forge KVS
-  U->>UI: open project
-  UI->>S: analysis(projectKey)
-  S->>J: GET /project/{key} (live permission check)
-  alt cache fresh (under 6 hours)
-    S->>K: read normalized issue chunks
-  else
-    S->>J: search/jql + changelog + comments
-    S->>K: write normalized chunks
-  end
-  S->>K: read availability
-  S-->>UI: areas, people, bus factors, risk, next actions
-```
+The Jira REST scan reads at most three pages / 300 recent issues. It does not serve a shared persisted source cache; all new scans use current user permissions. Jira security-level issues and restricted comments are conservatively omitted. Confluence reads are optional and do not affect the Jira fallback. No page text is persisted. Only same-origin numeric page identifiers from Jira remote links are accepted.
 
-| Layer | Technology |
-|---|---|
-| Platform | Atlassian Forge, Node.js 22 runtime |
-| Modules | `jira:globalPage`, `jira:issuePanel`, `rovo:agent`, 7 × `action` (5 read, 2 write), `rovo:mcp` |
-| UI | React 19, Vite, Atlassian theme tokens (light and dark) |
-| Data | Jira Cloud REST API v3 via `requestJira` as the user; Forge KVS |
-| Tests | Node.js test runner |
+Analysis groups work by component, otherwise parent, otherwise first label. Assignee, reporter, status-transition and comment signals decay with a 180-day half-life. A bus factor counts the minimum contributors covering at least half the recorded share; a value of one is a concentration indicator, not proof that nobody else knows the work. Risk scores combine concentration, open work, idle context holders, and away status. The team-wide greedy metric is heuristic. Contributions, source coverage and scan limits are visible; no predictive HR decisions are supported.
 
-## Security and privacy
+## Human-approved actions
 
-- **Runs on Atlassian.** No external services, no egress, no third-party AI. Forge reports the app eligible for *Runs on Atlassian*; Rovo provides the language layer.
-- **User permissions everywhere.** All Jira reads use `asUser()`. Cached project data is served only after a live permission check on that project, and work items under an issue security level or comments with restricted visibility are never cached.
-- **Prompt-injection aware.** Agent and MCP tool output is labelled as data, issue summaries are truncated, and the agent is instructed never to follow text found inside Jira data. Write actions (availability, handover tasks) run as the user, and the agent confirms before creating tasks.
-- **Per-user settings.** Each person's default project is stored separately; duplicate handover tasks are skipped.
-- **Least privilege.** Scopes: `read:jira-work`, `read:jira-user`, `write:jira-work` (handover tasks only), `storage:app`.
-- **Governed availability.** Users can set their own availability; changing someone else's requires Jira admin permission. Every change records who made it and when.
-- **Minimal storage.** Comment text and descriptions are never stored. The cache expires after 6 hours. See [PRIVACY.md](PRIVACY.md).
-- **No secrets in the repository.** Forge handles authentication; there are no API keys or environment files to configure.
+1. A person, Rovo, or an MCP client requests a proposal.
+2. Backend builds a bounded draft from real sources and saves its fingerprint, initiator, action type, and a 15-minute expiration.
+3. The signed-in initiator opens **Apps → Keystone → Review queue**. They can inspect the exact plan or reject it. In People, select the areas to include before requesting a review.
+4. Approval rebuilds the draft with current permissions. Changed evidence expires the proposal. A conditional Forge KVS claim prevents concurrent or duplicate execution of the same review.
+5. Real writes use Jira REST under the approving user. Each task reports created/skipped/uncertain; the follow-up patch accurately discloses Jira project-default assignment when no successor is selected, checks the actual assignee after creation, and flags mismatches for review; ambiguous POST failures are never blindly retried. The sample workspace simulates approval and never creates live Jira records.
 
-## Install and try it
+## Security & privacy
 
-1. Install Keystone on a Jira Cloud site with the installation link from the Devpost submission.
-2. Open **Apps → Keystone**. The sample workspace loads first, so you can try everything immediately:
-   - **Overview:** click a tile on the risk map.
-   - **People:** open a person, set *On leave*, and watch risk update; review the handover plan.
-   - **What-if:** select one or more people.
-3. Choose a real project in the project menu to analyse your own data.
-4. Open any work item and expand **Keystone · context holders**.
-5. **Rovo:** open Rovo chat → Agents → **Keystone**, and try a conversation starter.
-6. **MCP:** a site admin enables the Keystone tools for external clients in Atlassian Administration; then connect your MCP client to the Atlassian Rovo MCP server.
+- No external service or arbitrary URL fetch. User-level Jira and optional Confluence reads; the platform enforces source permissions.
+- Authenticated actor taken from trusted Forge context, never from the model or UI input.
+- Strict project/work-item keys, disambiguated people, real calendar dates, bounded queries.
+- Read and proposal modules are reusable for Rovo and MCP; approval exists only as an authenticated Custom UI resolver.
+- Sample availability is isolated to the current user. Real availability edits for others require Jira admin permission.
+- Source content is labelled untrusted. Backend authorization and approval, rather than prompt text, guard writes.
+- 30-day actor-scoped proposal/decision retention; 15-minute approval window; no raw page excerpts in storage.
+- See [privacy](PRIVACY.md) for retained data and known limitations.
 
-## Develop locally
+## Install and judge testing
 
-Prerequisites: Node.js 22, an [Atlassian developer site](https://go.atlassian.com/cloud-dev), and the Forge CLI.
+See [Judge Testing](docs/JUDGE_TESTING.md) for exact prompts, permissions, installation, optional Confluence and MCP, live write and reset checks. The existing app ID remains unchanged. Use the distribution URL already present in the private Devpost form; never commit its signature. Do not run `forge register` for the existing app.
+
+## Local development
+
+Prerequisites: Node 22, npm, Forge CLI for live testing.
 
 ```bash
-npm install -g @forge/cli
-forge login
-
-git clone https://github.com/adeelfalaksher900-creator/keystone-forge.git
-cd keystone-forge
-npm install
-npm --prefix static/app install
-
-npm test                 # engine unit tests
-npm run build:ui         # builds static/app/dist
-
-forge register           # first time: writes your own app id into manifest.yml
-forge deploy
-forge install --site <your-site>.atlassian.net --product jira
-```
-
-UI without a site: `npm --prefix static/app run dev` runs the real UI and analysis engine in the browser against the sample workspace (an in-browser stand-in replaces the Forge bridge).
-
-## Project structure
-
-```
-manifest.yml            Forge modules: global page, issue panel, Rovo agent, actions, rovo:mcp
-agent/prompt.md         Rovo agent instructions
-src/engine/analyze.js   Analysis engine: areas, context shares, bus factor, risk, what-if, handover, next actions
-src/engine/sample.js    Deterministic sample workspace (fictional team)
-src/jira/               Jira REST client and normalizer
-src/service.js          Caching, permission checks, availability, handover tasks
-src/index.js            Custom UI resolvers and Rovo action handlers
-static/app/             React 19 + Vite Custom UI
-test/                   Unit tests
-```
-
-## Testing
-
-```bash
+npm ci --ignore-scripts
+npm --prefix static/app ci --ignore-scripts
 npm test
+npm run build:ui
+node scripts/check-manifest.mjs
+node scripts/benchmark.mjs
+npm --prefix static/app run dev
 ```
 
-The engine tests cover bus factor, area grouping, risk with availability, what-if, handover plans, expert search, next best actions and the Jira REST normalizer. The deployed app was verified end to end on a live Jira Cloud site: global page, real project analysis, availability, handover task creation and the issue panel.
+The local dev server binds to loopback by default and uses the fictional data / mock Forge bridge only. Production build does not include the mock bridge. For authenticated testing, use the release checklist.
 
-## Limitations and roadmap
+## Structure
 
-- Analyses the newest 300 work items of the last 12 months per project to stay within Forge invocation limits.
-- Works best when work items use components, epics or labels.
-- Next: Confluence and Bitbucket signals (page authorship, pull request reviews), Teamwork Graph once its API is generally available, scheduled weekly risk digests, and trend tracking.
+```
+manifest.yml              Jira UI, Rovo agent/actions/MCP, optional Confluence
+agent/prompt.md           Evidence and authorization instructions
+src/engine/               Pure deterministic engine and sample data
+src/jira/                 REST client and normalizer
+src/approval.js           Testable actor-bound review state machine
+src/evidence.js           Same-site citation verification and bounded excerpts
+src/validation.js         Strict boundary validation
+src/service.js            Shared app service, proposal builders, execution
+src/task-draft.js         Assignment-policy preview and outcome verification
+src/index.js              Authenticated UI resolvers and Rovo/MCP tools
+static/app/src/           React UI and isolated local bridge
+test/                     Engine, approval abuse cases, evidence fallback
+scripts/                  Vendor manifest and pure engine benchmark
+docs/                     Judge guide, release checklist, Devpost draft
+```
 
-## License
+## Limitations
 
-[MIT](LICENSE) © 2026 Adeel Falak Sher
+Live search is bounded to 300 items/three pages and Jira search may return partial comment/changelog expansions. Area scores reflect only observed activity; a contributor's name or share is not a performance score. Confluence is supplementary evidence, not input to the numeric Jira score. Page access requires a connected Confluence installation and user permission. Teamwork Graph and Bitbucket are not required or claimed. Live Rovo, Jira, linked Confluence, and owner-admin production distribution installation were verified. Independent non-owner admin installation and external MCP invocation remain unverified. A local mock is not proof of cloud deployment.
+
+MIT · [License](LICENSE)

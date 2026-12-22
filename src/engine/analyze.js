@@ -70,12 +70,12 @@ const isAway = (availability, accountId, now) => {
 export function riskOf({ topShare, bus, openCount, topHolderIdleDays, holdersAway, activeHolders }) {
   const reasons = [];
   let score = topShare * 45; // concentration
-  if (bus === 1) { score += 20; reasons.push('One person holds most of the context'); }
+  if (bus === 1) { score += 20; reasons.push('One person reaches at least half of the recorded context'); }
   if (openCount > 0) score += Math.min(15, openCount * 2);
   if (topHolderIdleDays > 90) { score += 10; reasons.push(`Main context holder inactive here for ${Math.round(topHolderIdleDays)} days`); }
   if (holdersAway > 0) { score += activeHolders === 0 ? 25 : 12; reasons.push(activeHolders === 0 ? 'Every context holder is away or leaving' : 'A key context holder is away or leaving'); }
-  if (topShare >= 0.7) reasons.push(`Top holder owns ${Math.round(topShare * 100)}% of the knowledge`);
-  if (openCount > 0 && bus === 1) reasons.push(`${openCount} open work item${openCount > 1 ? 's' : ''} depend on that person`);
+  if (topShare >= 0.7) reasons.push(`Top holder owns ${Math.round(topShare * 100)}% of the recorded context`);
+  if (openCount > 0 && bus === 1) reasons.push(`${openCount} open work item${openCount > 1 ? 's' : ''} are in this concentrated area`);
   score = Math.round(Math.min(100, score));
   const level = score >= 70 ? 'critical' : score >= 45 ? 'high' : score >= 25 ? 'medium' : 'low';
   return { score, level, reasons };
@@ -133,7 +133,8 @@ export function analyze(issues, { now = Date.now(), availability = {} } = {}) {
       openCount: open.length,
       busFactor: bus,
       risk,
-      holders: holders.slice(0, 6),
+      holders,
+      openIssueKeys: open.map((i) => i.key),
       openIssues: open.slice(0, 25).map(({ key, summary, assignee }) => ({ key, summary, assignee: assignee?.displayName || null, assigneeId: assignee?.accountId || null })),
       recentIssues: a.issues
         .filter((i) => i.statusCategory === 'done')
@@ -163,8 +164,8 @@ export function analyze(issues, { now = Date.now(), availability = {} } = {}) {
   }).sort((x, y) => y.keystoneIndex - x.keystoneIndex);
 
   const atRisk = areaList.filter((a) => a.risk.level === 'critical' || a.risk.level === 'high');
-  const openTotal = areaList.reduce((s, a) => s + a.openCount, 0);
-  const openSingle = areaList.filter((a) => a.busFactor === 1).reduce((s, a) => s + a.openCount, 0);
+  const openTotal = new Set(areaList.flatMap((a) => a.openIssueKeys)).size;
+  const openSingle = new Set(areaList.filter((a) => a.busFactor === 1).flatMap((a) => a.openIssueKeys)).size;
 
   return {
     generatedAt: now,
@@ -187,7 +188,10 @@ export function analyze(issues, { now = Date.now(), availability = {} } = {}) {
 // before more than half of all areas lose every key holder (>=20% share).
 export function teamBusFactor(areaList) {
   if (!areaList.length) return 0;
-  const holderSets = areaList.map((a) => new Set(a.holders.filter((h) => h.share >= 0.2).map((h) => h.accountId)));
+  const holderSets = areaList.map((a) => {
+    const meaningful = a.holders.filter((h) => h.share >= 0.2);
+    return new Set((meaningful.length ? meaningful : a.holders.slice(0, Math.max(1, a.busFactor))).map((h) => h.accountId));
+  });
   const removed = new Set();
   const everyone = new Set(holderSets.flatMap((s) => [...s]));
   let count = 0;
@@ -222,7 +226,7 @@ export function recommendations(areas, limit = 3) {
       else if (top.away && backup) text = `${top.displayName} is away. Move ${issue ? issue.key : 'open work'} to ${first(backup)}, who holds the next most context in ${a.name}.`;
       else if (backup && issue) text = `Pair ${first(backup)} with ${first(top)} on ${issue.key} so ${a.name} has a second owner.`;
       else if (backup) text = `Let ${first(backup)} lead the next change in ${a.name}, with ${first(top)} reviewing.`;
-      else text = `Only ${top.displayName} has worked on ${a.name}. Assign a second person to its next work item.`;
+      else text = `No backup has a material recorded share in ${a.name}. Pair ${top.displayName} with a second person on its next work item.`;
       return { areaId: a.id, area: a.name, level: a.risk.level, text, issueKey: issue?.key || null };
     });
 }
@@ -233,9 +237,10 @@ export function simulateAbsence(result, accountIds) {
   return result.areas
     .map((a) => {
       const meaningful = a.holders.filter((h) => h.share >= 0.1);
-      const lost = meaningful.filter((h) => gone.has(h.accountId)).reduce((s, h) => s + h.share, 0);
-      const remaining = a.holders.filter((h) => !gone.has(h.accountId));
-      return { id: a.id, name: a.name, lostShare: lost, orphaned: meaningful.length > 0 && meaningful.every((h) => gone.has(h.accountId)), openCount: a.openCount, nextBest: remaining[0] || null };
+      const critical = meaningful.length ? meaningful : a.holders.slice(0, Math.max(a.busFactor, 1));
+      const lost = a.holders.filter((h) => gone.has(h.accountId)).reduce((s, h) => s + h.share, 0);
+      const remaining = a.holders.filter((h) => !gone.has(h.accountId) && !h.away);
+      return { id: a.id, name: a.name, lostShare: lost, orphaned: critical.length > 0 && critical.every((h) => gone.has(h.accountId) || h.away), openCount: a.openCount, openIssueKeys: a.openIssueKeys || a.openIssues.map((i) => i.key), nextBest: remaining[0] || null };
     })
     .filter((x) => x.lostShare >= 0.3)
     .sort((x, y) => Number(y.orphaned) - Number(x.orphaned) || y.lostShare - x.lostShare);
@@ -279,5 +284,5 @@ export function findExperts(result, topic) {
     .filter((x) => x.score > 0)
     .sort((x, y) => y.score - x.score)
     .slice(0, 3)
-    .map(({ a }) => ({ area: a.name, busFactor: a.busFactor, riskLevel: a.risk.level, experts: a.holders.slice(0, 3).map((h) => ({ displayName: h.displayName, share: Math.round(h.share * 100), away: h.away })) }));
+    .map(({ a }) => ({ area: a.name, busFactor: a.busFactor, riskLevel: a.risk.level, evidence: [...a.openIssues, ...a.recentIssues].slice(0, 5).map((i) => i.key), experts: a.holders.slice(0, 3).map((h) => ({ displayName: h.displayName, share: Math.round(h.share * 100), away: h.away })) }));
 }

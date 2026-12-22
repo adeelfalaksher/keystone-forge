@@ -113,3 +113,20 @@ test('normalizeIssue maps Jira REST shape', () => {
   assert.equal(n.transitions.length, 1, 'only status changes count');
   assert.equal(n.parent.summary, 'Epic');
 });
+
+test('overlapping components do not double-count unique exposed Jira issues', () => {
+  const a = issue('A-1', 'A', 'maya', { components: ['A','B'], statusCategory: 'new' });
+  const b = issue('A-2', 'C', 'raj', { statusCategory: 'new' });
+  const r = analyze([a,b],{now:NOW});
+  assert.equal(r.issueCount,2);
+  const effects = simulateAbsence(r,['maya']);
+  assert.equal(effects.length,2);
+  assert.equal(new Set(effects.flatMap(x=>x.openIssueKeys)).size,1);
+});
+test('analysis retains all contributors for multi-person scenarios', () => {
+  const issues = Array.from({length:12},(_,i)=>issue(`R-${i+1}`,'Shared',`person-${i}`));
+  const r = analyze(issues,{now:NOW});
+  assert.equal(r.areas[0].holders.length,12);
+  assert.equal(r.areas[0].busFactor,6);
+  assert.ok(r.summary.teamBusFactor>0);
+});
