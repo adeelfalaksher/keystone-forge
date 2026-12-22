@@ -4,6 +4,10 @@
 const DAY = 86400000;
 export const HALF_LIFE_DAYS = 180;
 const COMMENT_CAP = 3;
+// Normalize floating-point noise before threshold checks. Equivalent weighted
+// shares can otherwise cross an exact threshold as time decay advances by ms.
+// The precision is much finer than the percentages displayed to reviewers.
+const stableShare = (weight, total) => Math.round((weight / total) * 1e12) / 1e12;
 
 export const WEIGHTS = {
   resolvedAssignee: 3,
@@ -108,11 +112,11 @@ export function analyze(issues, { now = Date.now(), availability = {} } = {}) {
         accountId,
         displayName: people.get(accountId)?.displayName || 'Unknown',
         avatarUrl: people.get(accountId)?.avatarUrl || null,
-        share: w / total,
+        share: stableShare(w, total),
         lastActive: a.lastActive.get(accountId) || null,
         away: isAway(availability, accountId, now),
       }))
-      .sort((x, y) => y.share - x.share);
+      .sort((x, y) => y.share - x.share || x.accountId.localeCompare(y.accountId));
     const bus = busFactor(holders.map((h) => h.share));
     const keyHolders = holders.slice(0, Math.max(bus, 1));
     const open = a.issues.filter((i) => i.statusCategory !== 'done');
@@ -143,7 +147,7 @@ export function analyze(issues, { now = Date.now(), availability = {} } = {}) {
         .map(({ key, summary }) => ({ key, summary })),
     });
   }
-  areaList.sort((x, y) => y.risk.score - x.risk.score);
+  areaList.sort((x, y) => y.risk.score - x.risk.score || x.id.localeCompare(y.id));
 
   const peopleList = [...people.values()].map((p) => {
     const held = areaList
@@ -253,7 +257,7 @@ export function handoverPlan(result, accountId) {
   const items = result.areas
     .map((a) => ({ a, h: a.holders.find((h) => h.accountId === accountId) }))
     .filter(({ h }) => h && h.share >= 0.2)
-    .sort((x, y) => y.h.share * y.a.risk.score - x.h.share * x.a.risk.score)
+    .sort((x, y) => y.h.share * y.a.risk.score - x.h.share * x.a.risk.score || x.a.id.localeCompare(y.a.id))
     .map(({ a, h }) => {
       const successors = a.holders.filter((x) => x.accountId !== accountId && !x.away && x.share >= 0.05).slice(0, 2);
       return {

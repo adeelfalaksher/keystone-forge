@@ -130,3 +130,18 @@ test('analysis retains all contributors for multi-person scenarios', () => {
   assert.equal(r.areas[0].busFactor,6);
   assert.ok(r.summary.teamBusFactor>0);
 });
+
+test('exact 20 percent holder remains in handover across time-decay recalculations', () => {
+  const when = NOW - 86400000;
+  // An open assignment and comment (2.0) plus a reporter (0.5): 20% reporter.
+  const records = [issue('T-1', 'Threshold', 'primary', {
+    statusCategory: 'new', reporter: p('reporter'), created: when, updated: when,
+    resolved: null, comments: [{ author: p('primary'), created: when }],
+  })];
+  for (let ms = 0; ms < 200; ms++) {
+    const result = analyze(records, { now: NOW + ms });
+    assert.equal(result.areas[0].holders.find(h => h.accountId === 'reporter').share, 0.2);
+    const plan = handoverPlan(result, 'reporter');
+    assert.deepEqual(plan.items.map(i => i.areaId), ['component:Threshold']);
+  }
+});
